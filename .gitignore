@@ -1,0 +1,49 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# --- Virtual environments ---
+.venv/
+venv/
+env/
+ENV/
+
+# --- Testing / coverage ---
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+
+# --- App runtime data (never commit real user data) ---
+minidrive.db
+*.db-journal
+storage/uploads/*
+storage/trash/*
+storage/_chunks/*
+storage/_quarantine/*
+!storage/uploads/.gitkeep
+!storage/trash/.gitkeep
+!storage/_chunks/.gitkeep
+!storage/_quarantine/.gitkeep
+
+# --- Editors / IDEs ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# --- OS files ---
+.DS_Store
+Thumbs.db
+
+# --- Env / secrets (never commit real secrets) ---
+.env
+.env.*
+!.env.example

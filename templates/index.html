@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MiniDrive</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div id="auth-screen" class="auth-screen">
+  <div class="auth-card">
+    <div class="brand">
+      <span class="brand-mark">◆</span>
+      <span class="brand-name">MiniDrive</span>
+    </div>
+    <p class="auth-tag">Your files, structured.</p>
+
+    <div class="auth-tabs">
+      <button class="auth-tab active" data-tab="login">Log in</button>
+      <button class="auth-tab" data-tab="register">Create account</button>
+    </div>
+
+    <form id="login-form" class="auth-form">
+      <label>Username<input type="text" id="login-username" required autocomplete="username"></label>
+      <label>Password<input type="password" id="login-password" required autocomplete="current-password"></label>
+      <button type="submit" class="btn-primary">Log in</button>
+      <button type="button" id="forgot-password-link" class="btn-text link-btn">Forgot password?</button>
+    </form>
+
+    <form id="register-form" class="auth-form hidden">
+      <label>Email<input type="email" id="reg-email" required autocomplete="email"></label>
+      <label>Username<input type="text" id="reg-username" required autocomplete="username"></label>
+      <label>Password<input type="password" id="reg-password" required autocomplete="new-password" minlength="8"></label>
+      <button type="submit" class="btn-primary">Create account</button>
+      <p class="hint">First account created on a fresh install becomes admin.</p>
+    </form>
+
+    <p id="auth-error" class="auth-error hidden"></p>
+  </div>
+</div>
+
+<div id="app-screen" class="app-screen hidden">
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">◆</span>
+      <span class="brand-name">MiniDrive</span>
+    </div>
+
+    <button id="new-folder-btn" class="btn-outline full">
+      <span class="btn-icon-inline">+</span> New folder
+    </button>
+    <label class="btn-primary full upload-label">
+      <span class="btn-icon-inline">⭱</span> Upload files
+      <input type="file" id="file-input" multiple hidden>
+    </label>
+
+    <nav class="side-nav">
+      <button class="side-nav-item active" data-view="drive">
+        <span class="side-nav-icon">◫</span> My Drive
+      </button>
+      <button class="side-nav-item" data-view="trash">
+        <span class="side-nav-icon">⌫</span> Trash
+      </button>
+      <button class="side-nav-item" data-view="activity">
+        <span class="side-nav-icon">◔</span> Activity
+      </button>
+    </nav>
+
+    <div class="tags-section">
+      <div class="tags-section-header">
+        <span>Tags</span>
+        <button id="manage-tags-btn" class="btn-text small" title="Manage tags">+</button>
+      </div>
+      <div id="tag-filter-list" class="tag-filter-list"></div>
+    </div>
+
+    <div class="sidebar-spacer"></div>
+
+    <div class="quota-card">
+      <div class="quota-card-header">
+        <span class="quota-card-icon">◒</span>
+        <span class="quota-label">
+          <span id="quota-used">0 B</span> of <span id="quota-total">0 B</span>
+        </span>
+      </div>
+      <div class="quota-bar"><div id="quota-fill" class="quota-fill"></div></div>
+    </div>
+
+    <div class="user-box">
+      <div class="user-avatar" id="user-avatar"></div>
+      <div class="user-info">
+        <span id="user-name" class="user-name"></span>
+        <span id="user-role" class="user-role"></span>
+      </div>
+      <button id="logout-btn" class="btn-icon user-logout-btn" title="Log out">⏻</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div id="breadcrumbs" class="breadcrumbs"></div>
+      <div class="search-box">
+        <input type="text" id="search-input" placeholder="Search files, folders, and file contents…">
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div id="presence-bar" class="presence-bar"></div>
+      <div class="toolbar-controls">
+        <select id="sort-select" class="sort-select">
+          <option value="name">Name</option>
+          <option value="size">Size</option>
+          <option value="created">Date created</option>
+          <option value="updated">Date modified</option>
+          <option value="type">Type</option>
+        </select>
+        <button id="sort-order-btn" class="btn-icon" title="Toggle sort order">↑</button>
+        <div class="view-toggle">
+          <button id="view-grid-btn" class="view-toggle-btn active" title="Grid view">▦</button>
+          <button id="view-list-btn" class="view-toggle-btn" title="List view">☰</button>
+        </div>
+        <button id="shortcuts-help-btn" class="btn-icon" title="Keyboard shortcuts (?)">⌘</button>
+      </div>
+    </div>
+
+    <div id="bulk-bar" class="bulk-bar hidden">
+      <span id="bulk-count">0 selected</span>
+      <div class="bulk-actions">
+        <button id="bulk-move-btn" class="btn-outline small">Move</button>
+        <button id="bulk-trash-btn" class="btn-outline small">Trash</button>
+        <button id="bulk-clear-btn" class="btn-text small">Clear</button>
+      </div>
+    </div>
+
+    <div id="drop-zone" class="drop-zone-overlay hidden">
+      <div class="drop-zone-message">Drop to upload here</div>
+    </div>
+
+    <div id="upload-progress-list" class="upload-progress-list"></div>
+
+    <div id="view-drive" class="view">
+      <div id="file-grid" class="file-grid"></div>
+      <div id="empty-state" class="empty-state hidden">
+        <div class="empty-state-icon">◫</div>
+        <p>Nothing here yet</p>
+        <p class="empty-sub">Drag files in, or use Upload to add your first one.</p>
+      </div>
+    </div>
+
+    <div id="view-trash" class="view hidden">
+      <h2 class="view-title">Trash</h2>
+      <p class="view-sub">Items are kept for 30 days before permanent deletion.</p>
+      <div id="trash-list" class="file-grid"></div>
+    </div>
+
+    <div id="view-activity" class="view hidden">
+      <h2 class="view-title">Recent activity</h2>
+      <div id="activity-list" class="activity-list"></div>
+    </div>
+  </main>
+</div>
+
+<!-- Context menu -->
+<div id="context-menu" class="context-menu hidden"></div>
+
+<!-- Modals -->
+<div id="modal-backdrop" class="modal-backdrop hidden">
+  <div id="modal-content" class="modal-content"></div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast hidden"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
