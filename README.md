@@ -1,34 +1,33 @@
 # MiniDrive
 
-[![CI](https://github.com/YOUR_USERNAME/YOUR_REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/YOUR_REPO/actions/workflows/ci.yml)
+[![CI](https://github.com/joel27darko-netizen/minidrive/actions/workflows/ci.yml/badge.svg)](https://github.com/joel27darko-netizen/minidrive/actions/workflows/ci.yml)
 
-> Replace `YOUR_USERNAME/YOUR_REPO` above with your actual GitHub path once you push this — the badge is already wired up in `.github/workflows/ci.yml`, it just needs a real repo to point at.
+A Google Drive clone I built from scratch — FastAPI backend, SQLite, vanilla JS on the frontend (no React, no build step, just HTML/CSS/JS talking to a REST API). I built this to actually learn how a real file storage system works under the hood ,so most of the interesting parts here came from hitting a real problem, thinking about it properly, and fixing it.
 
-A simplified Google Drive clone built with FastAPI, SQLite, and vanilla JS. Built as a portfolio-worthy demonstration of layered backend architecture, authentication, file handling, and clean frontend engineering — no frameworks, no magic.
+Log in, drag files in, make folders, share stuff — it works pretty much like you'd expect. The parts worth actually looking at are underneath: dedup, auth, malware scanning, real-time updates, and a security bug I found and fixed partway through.
 
-## Features
+## What it does
 
-- **Auth** — registration, login, short-lived JWT access tokens + rotating refresh tokens (with reuse detection: a replayed refresh token revokes the whole session family), User/Admin roles (first registered user becomes admin)
-- **Files & folders** — nested folder tree, drag-and-drop multi-file upload with progress bars, rename, move, download, real inline preview (images, PDF, text, audio, video)
-- **Chunked/resumable uploads** — large files upload in 4MB chunks with per-chunk retry and true resume (re-selecting the same file picks up only the missing chunks)
-- **Background thumbnail generation** — async worker generates image/PDF thumbnails after upload, status-polled by the frontend
-- **Content-addressed storage + dedup** — files are hashed (SHA-256) on upload; identical content is stored once on disk regardless of how many logical copies/names reference it, while each user's quota still counts their own logical usage
-- **Versioning** — re-uploading a file to the same location archives the previous version instead of just overwriting it
-- **Sharing** — generate public shareable links per file *or folder*, with optional expiration and revocation. Folder shares support public browsing into subfolders, scoped strictly to the shared subtree (breadcrumbs never leak the real folder structure above what was shared)
-- **Malware scanning** — every upload is scanned asynchronously before it's downloadable/previewable/shareable; infected files are quarantined (moved out of normal storage) and blocked everywhere, including from public share links. Pluggable: a zero-dependency heuristic scanner (EICAR industry-test-signature + disguised-executable detection) by default, with a real ClamAV/clamd integration ready to switch on
-- **Tags** — colored labels, per-owner, filterable from the sidebar
-- **Bulk actions** — multi-select trash/restore/move/delete
-- **Real-time collaboration** — presence ("who's viewing this folder") plus live folder updates over the same websocket: if someone else uploads/renames/moves/trashes something in a folder you're viewing, your listing updates automatically
-- **Keyboard shortcuts** — `/` to search, arrow keys + Enter/Space to navigate and select, Delete to trash, Ctrl/Cmd+A to select all, `?` for the full list
-- **Storage quota** — per-user byte quota with usage bar
-- **Trash** — soft delete with restore; permanent delete only frees disk space once no other file references that content
-- **Activity log** — audit trail of uploads, downloads, renames, moves, deletes
-- **Search** — filename and full-text file-content search
+- **Auth** that isn't just a JWT in local storage — access tokens expire in 15 minutes, refresh tokens rotate on every use, and if someone ever replays an old refresh token (a sign it might've been stolen), the whole session gets killed, not just that one token.
+- **Upload, organize, move, rename, download** — the basics, done properly. Large files upload in chunks and can resume if your connection drops.
+- **Files are deduplicated on disk.** Upload the same file twice (or have two different users upload the same file) and it's only stored once physically, even though each person sees their own copy in their own drive.
+- **Every upload gets scanned** before you can download, preview, duplicate, or share it. I didn't want to fake this, so it actually detects the industry-standard EICAR test file (the safe string antivirus software is designed to catch) plus disguised executables, and there's a real ClamAV integration ready to switch on if you want a proper virus database behind it.
+- **Sharing** works for files and folders, with expiry and revocation. Folder shares let people browse into subfolders publicly without ever seeing what's *above* the folder you actually shared.
+- **Thumbnails** generate in the background after a file's been scanned clean.
+- **Real-time-ish collaboration** — if you're looking at a folder and someone else uploads or deletes something in it, your view updates without a refresh.
+- Plus the stuff you'd expect: tags, trash with restore, activity log, keyboard shortcuts, storage quotas, full-text search inside files.
+
+## Why it's built the way it is
+
+**Files and folders are the same database table.** A `Node` can be a file or a folder, and folders are just nodes that other nodes point back to as their parent. This is what makes moving a whole folder tree, or building breadcrumbs, one simple recursive function instead of two separate systems that both have to stay in sync.
+
+**Storage is content-addressed.** A file's name on disk isn't its filename — it's the SHA-256 hash of its contents. That's the whole trick behind dedup: two nodes with the same hash point at the same physical file, so I don't waste disk space, and checking "do we already have this file" is a hash lookup instead of comparing bytes. Deleting a file only actually removes it from disk once nothing else references that hash anymore — basically reference counting, same idea garbage collectors use.
+
+**Malware scanning happens before thumbnails, not alongside them.** I originally had these running at the same time, which meant a thumbnail could theoretically get generated from a file before the scan had actually cleared it. Once I noticed that, I chained them — scan first, thumbnail only after a clean verdict. Small thing, but it's the kind of bug that's easy to miss and annoying to explain later if you don't catch it early.
+
+**Routers stay thin.** All the actual logic — quota checks, permission checks, dedup, tree traversal — lives in a `services/` layer. The HTTP layer just calls into it. Makes the business logic testable without spinning up a server, and it's the pattern most real backends use once they outgrow "just put everything in the route handler."
 
 ## Architecture
-
-Routers → Services → Repositories → Models, a classic layered backend:
-
 
 ```
 app/
@@ -45,12 +44,6 @@ storage/
   uploads/        content-addressed blob storage (sharded by hash prefix)
 ```
 
-### Data model notes
-
-Files and folders share a single `Node` table (self-referencing tree via `parent_id`), which is what makes "move a folder into another folder" and breadcrumb traversal a single recursive concern instead of two parallel implementations.
-
-`Node.storage_path` and `Node.content_hash` point at a **shared physical blob**. Two users (or the same user, twice) uploading the same file content end up as two `Node` rows pointing at one file on disk. Deleting one node only removes the underlying blob once `count_hash_references()` confirms nothing else points at it — same idea as reference counting / garbage collection.
-
 ## Running it
 
 ```bash
@@ -58,15 +51,17 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Then open `http://localhost:8000`. The database (`minidrive.db`, SQLite) and `storage/` directory are created automatically on first run.
+Open `http://localhost:8000`. The database and storage folders get created automatically the first time you run it.
 
-The **first account you register becomes an admin** (role only currently exposed via `/api/admin/users`, a stub for future admin tooling).
+Whoever registers the first account becomes an admin.
 
-Before deploying this anywhere reachable by other people, set a real secret key (the app logs a loud warning at startup if you don't):
+If you're putting this somewhere other people can reach, set a real secret key first — the app will yell at you in the logs if you skip this:
 
 ```bash
 export MINIDRIVE_SECRET_KEY=$(python3 -c "import secrets; print(secrets.token_hex(32))")
 ```
+
+(There's also a `.env.example` if you'd rather keep config in a file than export vars by hand.)
 
 ### Running the tests
 
@@ -75,29 +70,30 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-133 tests, fully isolated (own temp SQLite DB + storage dirs per run — never touches your real data). CI runs this same suite on every push via GitHub Actions (`.github/workflows/ci.yml`) against Python 3.11 and 3.12.
+133 tests, and they don't touch your real data — each run gets its own throwaway SQLite database and storage folders. CI runs the same suite on every push against Python 3.11 and 3.12.
 
-## API
+## API docs
 
-Interactive docs at `http://localhost:8000/docs` once running (FastAPI's automatic OpenAPI/Swagger UI).
+FastAPI generates interactive docs for free — once it's running, go to `http://localhost:8000/docs`.
 
-## Things worth discussing in an interview
+## Bugs I actually found while building this
 
-- **Why content-addressed storage?** Avoids storing duplicate bytes, and makes "does this file already exist" an O(1) hash lookup instead of a byte-for-byte comparison.
-- **Why soft-delete then reference-counted hard-delete?** Trash needs the node to still "exist" for restore, but you don't want to keep n physical copies of the same 2GB video just because 5 users each have a "copy" in their trash.
-- **Streaming uploads with a size cap enforced mid-stream** — the upload handler hashes and writes in 1MB chunks and aborts if `MAX_FILE_SIZE` is exceeded, rather than loading the whole file into memory first.
-- **Move-into-own-subfolder prevention** — the move endpoint walks descendants to reject cycles in the folder tree.
-- **Quota vs. disk usage are different numbers on purpose** — quota tracks a user's logical usage (what they'd see as "my stuff"), not physical disk consumption, which is intentionally decoupled via dedup.
-- **Refresh token rotation with reuse detection** — access tokens are short-lived (15 min); refresh tokens are long-lived but single-use. Presenting an already-used refresh token is treated as a possible theft signal and revokes the entire session family, not just that one token.
-- **Path traversal / stored XSS fixes** — found and fixed during development, not designed in from the start: uploaded filenames were originally interpolated unsanitized into filesystem paths (`../../etc/passwd`), and the `/preview` endpoint originally trusted the client-supplied `Content-Type` for inline rendering (a file uploaded with a spoofed `text/html` type would execute as HTML). Both are covered by permanent regression tests in `tests/test_security.py` — a good story about finding and closing real vulnerabilities, not just avoiding them by luck.
-- **Real-time updates are "refetch," not "diff"** — the websocket layer broadcasts a lightweight "this folder changed" signal rather than trying to keep every client's in-memory state patched to match every mutation shape. Simpler, more robust, and the actor's own sockets are excluded so they don't get a redundant self-notification.
-- **Scanning gates preview generation, not the other way around** — thumbnails only start generating *after* a file's malware scan resolves clean, not in parallel with it. Originally these ran concurrently; chaining them closes a real race window where a thumbnail could render content before it was confirmed safe.
-- **Malware scan verdicts are dedup-aware** — since content-addressed storage means identical bytes are identically (in)fected, a verdict is looked up by content hash before scanning runs at all, and propagates to every node (across every user) that shares that hash. Re-uploading already-known-infected content is instant, not a re-scan.
+I'd rather be upfront about this than pretend the code was perfect on the first pass, because honestly it wasn't, and I think the fixes are more interesting than if it had been.
 
-## Known simplifications (good "next steps" to mention)
+- **Path traversal in uploaded filenames.** Early on, an uploaded filename got dropped straight into a temp file path. If you uploaded a file literally named `../../etc/passwd`, that `..` would've actually been interpreted by the OS when the path got opened. Fixed by sanitizing filenames before they ever touch the filesystem, and there's a regression test that uploads exactly that filename and checks nothing escapes the storage folder.
+- **Stored XSS via file preview.** The `/preview` endpoint trusted whatever `Content-Type` the browser said the upload was, and rendered it inline. So a file could be genuinely a `.txt` but claim `text/html` on upload, and it would render as live HTML — including any `<script>` tag inside it — right there on the app's own domain. Fixed with a strict allowlist of MIME types that are actually safe to render inline (SVG is deliberately excluded — it can carry `<script>` even though it "is" an image).
+- **A race between scanning and thumbnails**, mentioned above — not a security bug, but the kind of ordering mistake that's easy to make and worth catching.
 
-- SQLite is fine for a demo; a real deployment would want Postgres + S3-compatible object storage instead of local disk.
-- No background job purges trashed items after the 30-day retention window yet — `TRASH_RETENTION_DAYS` is defined in config but not yet wired to a scheduler.
-- The rate limiter, thumbnail worker, and malware scan worker are all in-process/in-memory by design — correct for a single instance, but a multi-worker/multi-instance deployment would need to move all three to a shared store (Redis + a real task queue, most commonly).
-- Malware scanning defaults to a heuristic scanner (EICAR test-signature + disguised-executable magic bytes) with zero external dependencies, so it actually works in any environment including CI. Real ClamAV integration is implemented (`app/services/scan_providers.py::ClamAVScanProvider`, talks to a local clamd over the INSTREAM protocol) and switches on via `MINIDRIVE_SCAN_PROVIDER=clamav`, but isn't the default since it depends on a clamd daemon with live virus definitions actually being present.
-- No admin UI yet for the `role: admin` / `/api/admin/users` groundwork that already exists.
+Both security fixes have permanent tests in `tests/test_security.py`, specifically so they can't quietly come back later.
+
+## Stuff I know is missing
+
+Being honest about the gaps feels more useful than pretending they don't exist:
+
+- SQLite and local disk storage are fine for a demo, but a real deployment would use Postgres and S3 (or similar) instead.
+- Trash doesn't actually get purged after 30 days yet — the retention period is defined in config but nothing acts on it.
+- The rate limiter and both background workers (thumbnails, malware scanning) live in-process, in memory. That's fine running as one instance, but the moment you scale to multiple workers or multiple machines, all three need to move to something shared — Redis and a real task queue, most likely.
+- The malware scanner defaults to a heuristic check (EICAR signature + disguised executables) rather than a real antivirus engine, on purpose — it means the scanning pipeline actually works in any environment, including CI, without depending on a live virus database being present somewhere. Real ClamAV support is implemented and one environment variable away (`MINIDRIVE_SCAN_PROVIDER=clamav`), it's just not the default.
+- There's a `role: admin` on users and an endpoint for listing them, but no actual admin dashboard UI yet.
+
+If you want to poke around, clone it, break it, or tell me what you'd have done differently — that's genuinely the point of putting it up here.
