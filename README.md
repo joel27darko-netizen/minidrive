@@ -1,3 +1,4 @@
+
 # MiniDrive
 
 [![CI](https://github.com/joel27darko-netizen/minidrive/actions/workflows/ci.yml/badge.svg)](https://github.com/joel27darko-netizen/minidrive/actions/workflows/ci.yml)
@@ -5,6 +6,8 @@
 A Google Drive clone I built from scratch — FastAPI backend, SQLite, vanilla JS on the frontend (no React, no build step, just HTML/CSS/JS talking to a REST API). I built this to actually learn how a real file storage system works under the hood ,so most of the interesting parts here came from hitting a real problem, thinking about it properly, and fixing it.
 
 Log in, drag files in, make folders, share stuff — it works pretty much like you'd expect. The parts worth actually looking at are underneath: dedup, auth, malware scanning, real-time updates, and a security bug I found and fixed partway through.
+
+<img width="951" height="456" alt="mini" src="https://github.com/user-attachments/assets/534cb3c9-d51d-43d8-ad9c-3f76d199284e" />
 
 ## What it does
 
